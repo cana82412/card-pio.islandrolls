@@ -19,9 +19,21 @@
         .pedido-info-entrega { font-size: 0.85em; background: #e0f7fa; padding: 8px; border-radius: 6px; margin-top: 5px; color: #006064; }
         .pedido-pagamento { font-weight: bold; color: #d63384; margin-top: 10px; font-size: 0.95em; }
         .pedido-total { font-size: 1.1em; font-weight: bold; color: #25d366; text-align: right; margin-top: 5px; }
-        .btn-concluir { background: #00acc1; color: white; border: none; padding: 10px; width: 100%; border-radius: 8px; font-weight: bold; cursor: pointer; margin-top: 15px; font-size: 0.95em; transition: background 0.2s; }
-        .btn-concluir:hover { background: #00838f; }
+        .acoes-card { display: flex; gap: 8px; margin-top: 15px; }
+        .btn-concluir { background: #00acc1; color: white; border: none; padding: 10px; flex: 2; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 0.95em; }
+        .btn-editar { background: #ffb74d; color: #333; border: none; padding: 10px; flex: 1; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 0.95em; }
         .sem-pedidos { text-align: center; color: #666; font-style: italic; margin-top: 40px; font-size: 1.1em; }
+
+        /* ESTILOS DA JANELA MODAL DE EDIÇÃO */
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; z-index: 1000; }
+        .modal-body { background: white; padding: 20px; border-radius: 12px; width: 90%; max-width: 500px; box-shadow: 0 5px 20px rgba(0,0,0,0.2); }
+        .modal-body h3 { margin-top: 0; color: #00acc1; }
+        .campo-edicao { margin-bottom: 12px; }
+        .campo-edicao label { display: block; font-size: 0.85em; font-weight: bold; color: #555; margin-bottom: 4px; }
+        .campo-edicao input, .campo-edicao textarea { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; font-family: inherit; }
+        .botoes-modal { display: flex; gap: 10px; justify-content: flex-end; margin-top: 15px; }
+        .btn-salvar { background: #25d366; color: white; border: none; padding: 10px 15px; border-radius: 6px; font-weight: bold; cursor: pointer; }
+        .btn-cancelar { background: #888; color: white; border: none; padding: 10px 15px; border-radius: 6px; font-weight: bold; cursor: pointer; }
     </style>
 </head>
 <body>
@@ -32,14 +44,53 @@
         <small>Island Rolls - Uso Interno da Equipe</small>
     </div>
     <div id="painel-lista" class="lista-pedidos">
-        <div class="sem-pedidos">Aguardando conexão com a nuvem...</div>
+        <div class="sem-pedidos">Aguardando pedidos da nuvem...</div>
+    </div>
+</div>
+
+<!-- CAIXA MODAL PARA EDIÇÃO DO PEDIDO -->
+<div id="modal-editar" class="modal-overlay">
+    <div class="modal-body">
+        <h3>✏️ Editar Pedido</h3>
+        <input type="hidden" id="edit-id">
+        
+        <div class="campo-edicao">
+            <label>Nome do Cliente:</label>
+            <input type="text" id="edit-cliente">
+        </div>
+        <div class="campo-edicao">
+            <label>Telefone:</label>
+            <input type="text" id="edit-telefone">
+        </div>
+        <div class="campo-edicao">
+            <label>Endereço / Mesa:</label>
+            <input type="text" id="edit-endereco">
+        </div>
+        <div class="campo-edicao">
+            <label>Itens do Pedido (Descrição completa):</label>
+            <textarea id="edit-itens-texto" rows="4"></textarea>
+        </div>
+        <div class="campo-edicao">
+            <label>Forma de Pagamento:</label>
+            <input type="text" id="edit-pagamento">
+        </div>
+        <div class="campo-edicao">
+            <label>Valor Total (R$):</label>
+            <input type="text" id="edit-total">
+        </div>
+
+        <div class="botoes-modal">
+            <button class="btn-cancelar" onclick="fecharModal()">Cancelar</button>
+            <button class="btn-salvar" onclick="salvarEdicao()">Salvar Alterações</button>
+        </div>
     </div>
 </div>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { getFirestore, collection, query, where, orderBy, onSnapshot, doc, updateDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { getFirestore, collection, query, where, onSnapshot, doc, updateDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
+// SUAS CHAVE DE CONEXÃO DO FIREBASE
 const firebaseConfig = {
     apiKey: "AIzaSyA4j5Tx90e9y4bptkFuebFW9uUIkWvjHVw",
     authDomain: "island-rolls.firebaseapp.com",
@@ -52,12 +103,13 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 
+// Guardamos os pedidos em memória para facilitar a leitura na edição
+let pedidosLocais = {};
+
 function formatarHora(timestamp) {
-    if (!timestamp) return "Agora mesmo";
-    const data = timestamp.toDate();
-    const h = String(data.getHours()).padStart(2, '0');
-    const m = String(data.getMinutes()).padStart(2, '0');
-    return `${h}:${m}`;
+    if (!timestamp) return "Agora";
+    const data = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+    return `${String(data.getHours()).padStart(2, '0')}:${String(data.getMinutes()).padStart(2, '0')}`;
 }
 
 const q = query(collection(db, "pedidos"), where("status", "==", "Pendente"));
@@ -69,7 +121,13 @@ onSnapshot(q, (snapshot) => {
         return;
     }
 
-    // Adicionamos apenas a ordenação (.sort) antes de mapear (.map)
+    // Guardar no dicionário local
+    pedidosLocais = {};
+    snapshot.docs.forEach(d => {
+        pedidosLocais[d.id] = d.data();
+    });
+
+    // Ordenação por ordem de chegada no próprio navegador
     const docsOrdenados = [...snapshot.docs].sort((a, b) => {
         const tA = a.data().data ? (a.data().data.toMillis ? a.data().data.toMillis() : a.data().data) : 0;
         const tB = b.data().data ? (b.data().data.toMillis ? b.data().data.toMillis() : b.data().data) : 0;
@@ -79,14 +137,21 @@ onSnapshot(q, (snapshot) => {
     listaHtml.innerHTML = docsOrdenados.map(docSnap => {
         const p = docSnap.data();
         const id = docSnap.id;
-        const itensHtml = p.itens.map(i => `
-            <div class="item-linha">
-                <strong>${i.b}</strong><br>
-                <small>Sabores: ${i.sabores.map(s => s.n).join('/') || 'Padrão'}</small><br>
-                <small>Adicionais: ${i.extras.map(e => e.n).join(', ') || 'Nenhum'}</small><br>
-                <small>Acomps: ${i.acomps.join(', ') || 'Nenhum'}</small>
-            </div>
-        `).join('');
+
+        // Se o item for um texto editado manualmente, desenha de forma simples
+        let itensHtml = "";
+        if (typeof p.itens === "string") {
+            itensHtml = `<div class="item-linha"><strong>${p.itens.replace(/\n/g, '<br>')}</strong></div>`;
+        } else {
+            itensHtml = p.itens.map(i => `
+                <div class="item-linha">
+                    <strong>${i.b}</strong><br>
+                    <small>Sabores: ${i.sabores.map(s => s.n).join('/') || 'Padrão'}</small><br>
+                    <small>Adicionais: ${i.extras.map(e => e.n).join(', ') || 'Nenhum'}</small><br>
+                    <small>Acomps: ${i.acomps ? i.acomps.join(', ') : 'Nenhum'}</small>
+                </div>
+            `).join('');
+        }
 
         return `
             <div class="card-pedido">
@@ -104,12 +169,74 @@ onSnapshot(q, (snapshot) => {
                 <div>
                     <div class="pedido-pagamento">💳 Pagamento: ${p.pagamento}</div>
                     <div class="pedido-total">Total: R$ ${p.total}</div>
-                    <button class="btn-concluir" onclick="finalizarPedido('${id}')">✓ Concluir Pedido</button>
+                    <div class="acoes-card">
+                        <button class="btn-editar" onclick="abrirEdicao('${id}')">✏️ Editar</button>
+                        <button class="btn-concluir" onclick="finalizarPedido('${id}')">✓ Concluir</button>
+                    </div>
                 </div>
             </div>
         `;
     }).join('');
 });
+
+// FUNÇÕES DE EDIÇÃO
+window.abrirEdicao = function(id) {
+    const p = pedidosLocais[id];
+    if (!p) return;
+
+    document.getElementById('edit-id').value = id;
+    document.getElementById('edit-cliente').value = p.cliente || '';
+    document.getElementById('edit-telefone').value = p.telefone || '';
+    document.getElementById('edit-endereco').value = p.endereco || '';
+    document.getElementById('edit-pagamento').value = p.pagamento || '';
+    document.getElementById('edit-total').value = p.total || '';
+
+    // Converter os itens para um texto fácil de editar no campo
+    if (typeof p.itens === "string") {
+        document.getElementById('edit-itens-texto').value = p.itens;
+    } else {
+        const textoFormatado = p.itens.map(i => {
+            const sab = i.sabores.map(s => s.n).join('/') || 'Padrão';
+            const ext = i.extras.map(e => e.n).join(', ') || 'Nenhum';
+            const aco = i.acomps ? i.acomps.join(', ') : 'Nenhum';
+            return `${i.b} | Sabores: ${sab} | Extras: ${ext} | Acomps: ${aco}`;
+        }).join('\n');
+        document.getElementById('edit-itens-texto').value = textoFormatado;
+    }
+
+    document.getElementById('modal-editar').style.display = 'flex';
+};
+
+window.fecharModal = function() {
+    document.getElementById('modal-editar').style.display = 'none';
+};
+
+window.salvarEdicao = async function() {
+    const id = document.getElementById('edit-id').value;
+    const pedidoRef = doc(db, "pedidos", id);
+
+    const cliente = document.getElementById('edit-cliente').value;
+    const telefone = document.getElementById('edit-telefone').value;
+    const endereco = document.getElementById('edit-endereco').value;
+    const itens = document.getElementById('edit-itens-texto').value;
+    const pagamento = document.getElementById('edit-pagamento').value;
+    const total = document.getElementById('edit-total').value;
+
+    try {
+        await updateDoc(pedidoRef, {
+            cliente,
+            telefone,
+            endereco,
+            itens, // Salva o texto modificado
+            pagamento,
+            total
+        });
+        fecharModal();
+    } catch (erro) {
+        console.error("Erro ao atualizar o pedido:", erro);
+        alert("Erro ao salvar as alterações no pedido.");
+    }
+};
 
 window.finalizarPedido = async function(id) {
     const pedidoRef = doc(db, "pedidos", id);
@@ -118,7 +245,7 @@ window.finalizarPedido = async function(id) {
     } catch (erro) {
         console.error("Erro ao concluir:", erro);
     }
-}
+};
 </script>
 </body>
 </html>
