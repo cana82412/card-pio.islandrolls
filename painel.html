@@ -69,7 +69,14 @@ onSnapshot(q, (snapshot) => {
         return;
     }
 
-    listaHtml.innerHTML = snapshot.docs.map(docSnap => {
+    // Adicionamos apenas a ordenação (.sort) antes de mapear (.map)
+    const docsOrdenados = [...snapshot.docs].sort((a, b) => {
+        const tA = a.data().data ? (a.data().data.toMillis ? a.data().data.toMillis() : a.data().data) : 0;
+        const tB = b.data().data ? (b.data().data.toMillis ? b.data().data.toMillis() : b.data().data) : 0;
+        return tA - tB;
+    });
+
+    listaHtml.innerHTML = docsOrdenados.map(docSnap => {
         const p = docSnap.data();
         const id = docSnap.id;
         const itensHtml = p.itens.map(i => `
